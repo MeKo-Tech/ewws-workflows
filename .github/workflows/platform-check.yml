@@ -25,6 +25,8 @@ name: platform-check
 #      request, so a secret added and removed again inside it still fails.
 #      A `.gitleaks.toml` in the repository root is honoured. The files
 #      checked in 3. are scanned too; only their ciphertext lines are ignored.
+#      PostHog base rule: a public phc_ project key is no finding, a phx_
+#      personal API key always is.
 #
 # Every check runs even when an earlier one failed, so one run lists all
 # findings.
@@ -278,6 +280,24 @@ jobs:
             '''^\s*enc:\s+[A-Za-z0-9+/=_-]+\s*$''',
             '''^\s+[A-Za-z_][A-Za-z0-9_.-]*:\s+Ag[A-Za-z0-9+/=]{100,}\s*$''',
           ]
+
+          # PostHog base rule (MeKo-Tech/moin-stack#967). A phc_ project key is
+          # public by design - it ships in every browser bundle - so only the
+          # generic-api-key finding whose whole secret is a phc_ key is
+          # allowed; anything else on the same line or in the same file stays a
+          # finding. A phx_ personal API key acts as a user and is always
+          # reported by its own rule.
+          [[rules]]
+          id = "posthog-personal-api-key"
+          description = "PostHog personal API key (phx_): API access as a user, never commit it"
+          regex = '''\b(phx_[A-Za-z0-9]{30,})\b'''
+          keywords = ["phx_"]
+
+          [[allowlists]]
+          description = "PostHog public project key (phc_), not a secret"
+          targetRules = ["generic-api-key"]
+          regexTarget = "secret"
+          regexes = ['''^phc_[A-Za-z0-9]{40,}$''']
           EOF
           rc=0
           if [[ "$SCAN_HISTORY" == "true" ]]; then
