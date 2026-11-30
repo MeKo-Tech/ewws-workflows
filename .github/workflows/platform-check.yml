@@ -292,6 +292,15 @@ jobs:
           description = "PostHog personal API key (phx_): API access as a user, never commit it"
           regex = '''\b(phx_[A-Za-z0-9]{30,})\b'''
           keywords = ["phx_"]
+          EOF
+          # gitleaks refuses a config whose allowlist targets a rule that does
+          # not exist. A caller's .gitleaks.toml may disable generic-api-key
+          # (extend.disabledRules) or define only its own rules; then there is
+          # no finding to allow and the phc_ allowlist is left out. The probe
+          # scans an empty directory, so it only loads the config.
+          cfg_phc="$RUNNER_TEMP/gitleaks-phc.toml"
+          cp "$cfg" "$cfg_phc"
+          cat >>"$cfg_phc" <<'EOF'
 
           [[allowlists]]
           description = "PostHog public project key (phc_), not a secret"
@@ -299,6 +308,17 @@ jobs:
           regexTarget = "secret"
           regexes = ['''^phc_[A-Za-z0-9]{40,}$''']
           EOF
+          probe="$RUNNER_TEMP/gitleaks-probe"
+          mkdir -p "$probe"
+          if gitleaks dir "$probe" --config "$cfg_phc" --no-banner --exit-code 0 2>"$RUNNER_TEMP/gitleaks-probe.err"; then
+            cfg="$cfg_phc"
+          elif grep -qF "target rule ID 'generic-api-key' does not exist" "$RUNNER_TEMP/gitleaks-probe.err"; then
+            echo "generic-api-key is not active in this repository's gitleaks config; the PostHog phc_ allowlist is not needed"
+          else
+            cat "$RUNNER_TEMP/gitleaks-probe.err" >&2
+            echo "::error::gitleaks could not load its config"
+            exit 1
+          fi
           rc=0
           if [[ "$SCAN_HISTORY" == "true" ]]; then
             gitleaks git . --config "$cfg" --no-banner --redact --exit-code 1 || rc=1

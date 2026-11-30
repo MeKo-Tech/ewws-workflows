@@ -612,7 +612,10 @@ regexes = ['''^phc_[A-Za-z0-9]{40,}$''']
 
 The allowlist applies only to `generic-api-key` and only when the detected
 secret as a whole is a `phc_` key; another secret on the same line or in the
-same file, and a value that merely contains `phc_`, stay findings.
+same file, and a value that merely contains `phc_`, stay findings. gitleaks
+refuses an allowlist whose target rule does not exist, so `platform-check.yml`
+leaves the allowlist out when the repository's `.gitleaks.toml` disables
+`generic-api-key` or defines only its own rules; the `phx_` rule always applies.
 
 Secret values belong SOPS-encrypted in `secrets/<stage>.sops.yaml` and sealed
 with `just secrets-seal` into `deploy/sealed/<stage>/`; see
