@@ -25,6 +25,8 @@ name: platform-check
 #      request, so a secret added and removed again inside it still fails.
 #      A `.gitleaks.toml` in the repository root is honoured. The files
 #      checked in 3. are scanned too; only their ciphertext lines are ignored.
+#      PostHog base rule: a public phc_ project key is no finding, a phx_
+#      personal API key always is.
 #
 # Every check runs even when an earlier one failed, so one run lists all
 # findings.
@@ -278,7 +280,45 @@ jobs:
             '''^\s*enc:\s+[A-Za-z0-9+/=_-]+\s*$''',
             '''^\s+[A-Za-z_][A-Za-z0-9_.-]*:\s+Ag[A-Za-z0-9+/=]{100,}\s*$''',
           ]
+
+          # PostHog base rule (MeKo-Tech/moin-stack#967). A phc_ project key is
+          # public by design - it ships in every browser bundle - so only the
+          # generic-api-key finding whose whole secret is a phc_ key is
+          # allowed; anything else on the same line or in the same file stays a
+          # finding. A phx_ personal API key acts as a user and is always
+          # reported by its own rule.
+          [[rules]]
+          id = "posthog-personal-api-key"
+          description = "PostHog personal API key (phx_): API access as a user, never commit it"
+          regex = '''\b(phx_[A-Za-z0-9]{30,})\b'''
+          keywords = ["phx_"]
           EOF
+          # gitleaks refuses a config whose allowlist targets a rule that does
+          # not exist. A caller's .gitleaks.toml may disable generic-api-key
+          # (extend.disabledRules) or define only its own rules; then there is
+          # no finding to allow and the phc_ allowlist is left out. The probe
+          # scans an empty directory, so it only loads the config.
+          cfg_phc="$RUNNER_TEMP/gitleaks-phc.toml"
+          cp "$cfg" "$cfg_phc"
+          cat >>"$cfg_phc" <<'EOF'
+
+          [[allowlists]]
+          description = "PostHog public project key (phc_), not a secret"
+          targetRules = ["generic-api-key"]
+          regexTarget = "secret"
+          regexes = ['''^phc_[A-Za-z0-9]{40,}$''']
+          EOF
+          probe="$RUNNER_TEMP/gitleaks-probe"
+          mkdir -p "$probe"
+          if gitleaks dir "$probe" --config "$cfg_phc" --no-banner --exit-code 0 2>"$RUNNER_TEMP/gitleaks-probe.err"; then
+            cfg="$cfg_phc"
+          elif grep -qF "target rule ID 'generic-api-key' does not exist" "$RUNNER_TEMP/gitleaks-probe.err"; then
+            echo "generic-api-key is not active in this repository's gitleaks config; the PostHog phc_ allowlist is not needed"
+          else
+            cat "$RUNNER_TEMP/gitleaks-probe.err" >&2
+            echo "::error::gitleaks could not load its config"
+            exit 1
+          fi
           rc=0
           if [[ "$SCAN_HISTORY" == "true" ]]; then
             gitleaks git . --config "$cfg" --no-banner --redact --exit-code 1 || rc=1

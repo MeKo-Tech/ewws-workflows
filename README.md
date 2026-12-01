@@ -584,6 +584,38 @@ Guard rails for app repositories on the MeKo app platform. The job fails on
   the repository root is honoured. In `*.sops.yaml` files and
   SealedSecrets only ciphertext-shaped lines are ignored (`ENC[AES256_GCM,…]`,
   sops `enc:`, `Ag…` values); comments, annotations and history are scanned.
+  PostHog base rule: a public project key (`phc_…`) is no finding, a personal
+  API key (`phx_…`) always is — see below.
+
+#### PostHog base rule for gitleaks
+
+A PostHog project key (`phc_` plus 40 or more letters and digits) is public by
+design: it ships in every browser bundle. gitleaks' `generic-api-key` rule
+still reports it. A personal API key (`phx_…`) acts as a PostHog user and must
+never be committed. `platform-check.yml` appends this block to the config it
+runs; a repository with its own gitleaks job copies it into its
+`.gitleaks.toml` instead of allowlisting single keys:
+
+```toml
+[[rules]]
+id = "posthog-personal-api-key"
+description = "PostHog personal API key (phx_): API access as a user, never commit it"
+regex = '''\b(phx_[A-Za-z0-9]{30,})\b'''
+keywords = ["phx_"]
+
+[[allowlists]]
+description = "PostHog public project key (phc_), not a secret"
+targetRules = ["generic-api-key"]
+regexTarget = "secret"
+regexes = ['''^phc_[A-Za-z0-9]{40,}$''']
+```
+
+The allowlist applies only to `generic-api-key` and only when the detected
+secret as a whole is a `phc_` key; another secret on the same line or in the
+same file, and a value that merely contains `phc_`, stay findings. gitleaks
+refuses an allowlist whose target rule does not exist, so `platform-check.yml`
+leaves the allowlist out when the repository's `.gitleaks.toml` disables
+`generic-api-key` or defines only its own rules; the `phx_` rule always applies.
 
 Secret values belong SOPS-encrypted in `secrets/<stage>.sops.yaml` and sealed
 with `just secrets-seal` into `deploy/sealed/<stage>/`; see
