@@ -138,7 +138,8 @@ func runCheck(stdout, stderr io.Writer, root string, globs []string) int {
 }
 
 // snapshot prints manifest `tests:` entries for the given files, listing every
-// case currently in each file. Use it to write a manifest for a new SWV, then
+// running, named case currently in each file (an unnamed scenario cannot be
+// cited; give it a title first). Use it to write a manifest for a new SWV, then
 // delete the cases the SWV does not cite and fill in the requirements.
 func snapshot(w io.Writer, root string, files []string) error {
 	if len(files) == 0 {
@@ -166,7 +167,7 @@ func snapshot(w io.Writer, root string, files []string) error {
 			seen := map[string]bool{}
 
 			for _, c := range got {
-				if seen[c.Name] || c.Disabled != "" {
+				if c.Name == "" || seen[c.Name] || c.Disabled != "" {
 					continue
 				}
 

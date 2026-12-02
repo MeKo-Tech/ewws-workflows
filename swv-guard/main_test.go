@@ -211,3 +211,16 @@ func TestSnapshot(t *testing.T) {
 		t.Errorf("got\n%s\nwant\n%s", buf.String(), want)
 	}
 }
+
+func TestSnapshotSkipsUnnamedScenarios(t *testing.T) {
+	root := writeRepo(t, map[string]string{"a.feature": "# language: de\nFunktionalität: a\n  Szenario:\n    Wenn x\n  Szenario: benannt\n    Wenn y\n"})
+
+	var buf bytes.Buffer
+	if code := run([]string{"snapshot", "-root", root, "a.feature"}, &buf, &buf); code != 0 {
+		t.Fatalf("code %d: %s", code, buf.String())
+	}
+
+	if strings.Contains(buf.String(), `name: ""`) || !strings.Contains(buf.String(), "name: benannt") {
+		t.Errorf("unexpected snapshot:\n%s", buf.String())
+	}
+}
