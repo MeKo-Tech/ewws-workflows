@@ -1,0 +1,58 @@
+name: swv-guard
+
+# Self-test of the swv-guard action (swv-guard/): unit tests of the checker,
+# then the action itself against the fixture repository in
+# swv-guard/testdata/repo, once on the clean fixture and once with a cited
+# scenario renamed, which must fail.
+
+on:
+  pull_request:
+    paths:
+      - "swv-guard/**"
+      - ".github/workflows/swv-guard.yml"
+  push:
+    branches: [main]
+    paths:
+      - "swv-guard/**"
+      - ".github/workflows/swv-guard.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      # actions/setup-go@v7.0.0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: swv-guard/go.mod
+          cache-dependency-path: swv-guard/go.sum
+
+      - name: Unit tests
+        working-directory: swv-guard
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Action passes on the fixture
+        uses: ./swv-guard
+        with:
+          working-directory: swv-guard/testdata/repo
+
+      - name: Rename a cited scenario
+        run: sed -i 's/Zitiertes Szenario/Umbenanntes Szenario/' swv-guard/testdata/repo/features/beispiel.feature
+
+      - name: Action fails on the renamed scenario
+        id: broken
+        continue-on-error: true
+        uses: ./swv-guard
+        with:
+          working-directory: swv-guard/testdata/repo
+
+      - name: Expect the failure
+        env:
+          OUTCOME: ${{ steps.broken.outcome }}
+        run: test "$OUTCOME" = failure
