@@ -19,6 +19,12 @@ consumer repository calls it with a single `uses:` entry.
 | `platform-check.yml` | App-platform guard rails: no committed `.env`, no binary SOPS files, `*.sops.yaml` only on the vibe key, only SealedSecrets under `deploy/sealed/`, no cluster/SOPS credentials in CI, no plaintext secrets (gitleaks). | `runner`, `extra-forbidden-refs`, `scan-history` |
 | `trivy.yml` | Trivy filesystem scan (vulnerable dependencies, secrets, optionally misconfigurations). Fails the job on findings, or keeps one tracking issue up to date. | `runner`, `scanners`, `severity`, `skip-dirs`, `fail-on-findings`, `tracking-issue` |
 
+One composite action lives next to them:
+
+| Action | Purpose | Inputs |
+| --- | --- | --- |
+| `swv-guard` | Fails when a test that a software validation (SWV) cites as evidence is missing, renamed, emptied or disabled. Reads `docs/swv/*.yaml`. | `manifests`, `working-directory` |
+
 ## Calling them
 
 A reusable workflow can only downgrade the permissions it is called with, never
@@ -695,3 +701,55 @@ job grants. Only the tracking issue needs `issues: write`, so the pull-request
 job gets by with `contents: read`. A repository that already has findings lists
 them in `.trivyignore` rather than switching the gate off with
 `fail-on-findings: false`, which would also silence the secret scanner.
+
+## `swv-guard` (action)
+
+A software validation (SWV) in the quality handbook (Orgavision) cites
+automated tests as evidence. A refactor that deletes, renames or disables one
+of them invalidates the validation without anyone noticing. The repository
+holding the tests keeps one manifest per SWV, and this action checks it:
+
+```yaml
+# docs/swv/SWV-039.yaml
+swv: SWV-039
+title: MeKoRP Lagerverwaltung
+orgavision: https://meko.orgavision.net/lesen/#!documentation;id=32897065-7b4e-48ff-afe6-dfb2b050df5c
+checklist_changed: "2026-01-08"
+tests:
+  - path: features/tubestorage/huellrohr_erstellen.feature
+    cases:
+      - name: Hüllrohr mit gueltiger Größe erstellen
+        requirement: "2.1 Hüllrohre können mit gültigen Dimensionen erstellt werden."
+  - path: docs/some-protocol.pdf   # no cases: only the file is locked
+```
+
+```yaml
+jobs:
+  swv-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: MeKo-Tech/ewws-workflows/swv-guard@v1
+```
+
+A case is looked up by name in its file:
+
+| File | Case name | Counts as not running |
+| --- | --- | --- |
+| `*.feature` | scenario or outline title (any `# language:`) | tag `@skip`, `@wip`, `@manual`, `@ignore`, `@pending`, `@disabled`, `@todo` on the scenario, its rule or the feature; no steps |
+| `*_test.go` | `TestX`, suite methods as `Suite.TestX` | first statement `t.Skip…`; empty body |
+| `test_*.py`, `*_test.py` | `test_x`, `TestClass`, `TestClass::test_y` | `@pytest.mark.skip`, `@pytest.mark.xfail`, `@unittest.skip`, also on the class |
+| `*.test.ts(x)`, `*.spec.ts`, JS alike | title passed to `it`/`test`/`describe` | `.skip`, `.todo`, `x…`, inside a skipped `describe`, or another test in the file has `.only`; a `describe` without tests |
+
+Other files can only be locked as a whole (present and non-empty). Adding
+tests is always fine; only the listed ones are locked.
+
+`swv-guard snapshot <file>…` prints the manifest entries for files as they are
+now, which is the start of a new manifest (delete the cases the SWV does not
+cite, fill in `requirement`). Run it locally with
+`go run github.com/MeKo-Tech/ewws-workflows/swv-guard@main snapshot <file>…`
+or `… check` from the repository root.
+
+When the guard fails on an intended change, that change is a validation
+change: update the manifest in the same pull request, name the SWV in the PR
+body (`SWV-impact: SWV-NNN …`) and have QM update the checklist in Orgavision.

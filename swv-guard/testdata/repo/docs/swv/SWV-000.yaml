@@ -1,0 +1,12 @@
+# Fixture for the action's self-test in .github/workflows/swv-guard.yml.
+swv: SWV-000
+title: Fixture
+orgavision: https://meko.orgavision.net/lesen/#!documentation;id=fixture
+tests:
+  - path: features/beispiel.feature
+    cases:
+      - name: Zitiertes Szenario
+        requirement: "2.1 Example row"
+  - path: src/example.test.ts
+    cases:
+      - name: adds numbers
