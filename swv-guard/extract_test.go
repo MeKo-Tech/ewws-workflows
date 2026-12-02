@@ -49,6 +49,35 @@ Funktionalität: Hüllrohr erstellen
       | Größe |
       | 0cm   |
 
+  Szenariogrundriss: Ohne Beispielzeilen <x>
+    Wenn ich <x> tue
+
+    Beispiele:
+      | x |
+
+  Szenariogrundriss: Ganz ohne Beispiele <x>
+    Wenn ich <x> tue
+
+  Szenariogrundriss: Nur abgeschaltete Beispiele <x>
+    Wenn ich <x> tue
+
+    @skip
+    Beispiele:
+      | x |
+      | a |
+
+  Szenariogrundriss: Teilweise abgeschaltet <x>
+    Wenn ich <x> tue
+
+    @skip
+    Beispiele:
+      | x |
+      | a |
+
+    Beispiele:
+      | x |
+      | b |
+
   Szenario: Leer
 
   @wip
@@ -66,6 +95,10 @@ Funktionalität: Hüllrohr erstellen
 		"Hüllrohr mit gueltiger Größe erstellen": "ok",
 		"Am Gerät prüfen":                        "disabled",
 		"Ungültige Größe <Größe>":                "ok",
+		"Ohne Beispielzeilen <x>":                "empty",
+		"Ganz ohne Beispiele <x>":                "empty",
+		"Nur abgeschaltete Beispiele <x>":        "disabled",
+		"Teilweise abgeschaltet <x>":             "ok",
 		"Leer":                                   "empty",
 		"In Arbeit":                              "disabled",
 	}
@@ -100,6 +133,20 @@ func TestSkipped(t *testing.T) {
 
 func TestEmpty(t *testing.T) {}
 
+func TestShortGuard(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration")
+	}
+	t.Log()
+}
+
+func TestSkippedLater(t *testing.T) {
+	if testing.Short() {
+		t.Skip("integration")
+	}
+	t.Skipf("flaky %d", 1)
+}
+
 type Suite struct{}
 
 func (s *Suite) TestBooking() {
@@ -118,6 +165,8 @@ func TestÜmlaut(t *testing.T) { t.Log() }
 		"TestCreate":        "ok",
 		"TestSkipped":       "disabled",
 		"TestEmpty":         "empty",
+		"TestShortGuard":    "ok",
+		"TestSkippedLater":  "disabled",
 		"Suite.TestBooking": "ok",
 		"TestÜmlaut":        "ok",
 	}

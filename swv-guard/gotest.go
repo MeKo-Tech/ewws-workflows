@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -9,8 +10,9 @@ import (
 
 // extractGo lists the test functions of a Go test file: top-level
 // `func TestX(t *testing.T)` as "TestX", and suite methods
-// `func (s *Suite) TestX()` as "Suite.TestX". A test whose first statement
-// calls Skip/SkipNow is reported as disabled.
+// `func (s *Suite) TestX()` as "Suite.TestX". A test with a Skip/SkipNow/
+// Skipf call among its top-level statements is reported as disabled; a skip
+// inside a condition (`if testing.Short() { t.Skip() }`) is not.
 func extractGo(src []byte) ([]found, error) {
 	fset := token.NewFileSet()
 
@@ -36,8 +38,14 @@ func extractGo(src []byte) ([]found, error) {
 
 		if fn.Body == nil || len(fn.Body.List) == 0 {
 			f.Empty = true
-		} else if skipsFirst(fn.Body.List[0]) {
-			f.Disabled = "skipped by its first statement"
+		} else {
+			for _, stmt := range fn.Body.List {
+				if isSkipCall(stmt) {
+					f.Disabled = fmt.Sprintf("skipped unconditionally (line %d)", fset.Position(stmt.Pos()).Line)
+
+					break
+				}
+			}
 		}
 
 		out = append(out, f)
@@ -76,7 +84,7 @@ func recvTypeName(expr ast.Expr) string {
 	return "?"
 }
 
-func skipsFirst(stmt ast.Stmt) bool {
+func isSkipCall(stmt ast.Stmt) bool {
 	es, ok := stmt.(*ast.ExprStmt)
 	if !ok {
 		return false

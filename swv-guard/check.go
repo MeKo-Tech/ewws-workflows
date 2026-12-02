@@ -126,7 +126,7 @@ func firstReason(fs []found) string {
 		}
 	}
 
-	return "it has no steps or body"
+	return "it has no steps, body or example rows"
 }
 
 // nearest suggests the existing name closest to want, to make renames obvious.

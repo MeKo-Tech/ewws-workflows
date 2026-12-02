@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"strconv"
+	"strings"
 
 	gherkin "github.com/cucumber/gherkin/go/v42"
 	messages "github.com/cucumber/messages/go/v34"
@@ -27,17 +28,42 @@ func extractGherkin(src []byte) ([]found, error) {
 	}
 
 	featureTags := tagNames(doc.Feature.Tags)
+	outlineKeywords := outlineKeywordsOf(doc.Feature.Language)
 
 	var out []found
 
 	add := func(s *messages.Scenario, inherited []string) {
 		tags := append(append([]string{}, inherited...), tagNames(s.Tags)...)
-		out = append(out, found{
+		f := found{
 			Name:     s.Name,
 			Line:     int(s.Location.Line),
 			Disabled: disabledTag(tags),
 			Empty:    len(s.Steps) == 0,
-		})
+		}
+
+		// An outline runs once per example row: without rows it runs zero
+		// times, however many steps it has.
+		if len(s.Examples) > 0 || outlineKeywords[strings.TrimSpace(s.Keyword)] {
+			rows, disabledRows := 0, 0
+
+			for _, ex := range s.Examples {
+				if disabledTag(append(append([]string{}, tags...), tagNames(ex.Tags)...)) != "" {
+					disabledRows += len(ex.TableBody)
+				} else {
+					rows += len(ex.TableBody)
+				}
+			}
+
+			switch {
+			case rows > 0:
+			case disabledRows > 0 && f.Disabled == "":
+				f.Disabled = "all example rows are in disabled Examples blocks"
+			default:
+				f.Empty = true
+			}
+		}
+
+		out = append(out, f)
 	}
 
 	for _, child := range doc.Feature.Children {
@@ -65,4 +91,21 @@ func tagNames(tags []*messages.Tag) []string {
 	}
 
 	return names
+}
+
+// outlineKeywordsOf returns the "Scenario Outline" keywords of a Gherkin
+// language, to recognise an outline that lost all its Examples blocks.
+func outlineKeywordsOf(language string) map[string]bool {
+	kw := map[string]bool{}
+
+	d := gherkin.DialectsBuiltin().GetDialect(language)
+	if d == nil {
+		d = gherkin.DialectsBuiltin().GetDialect(gherkin.DefaultDialect)
+	}
+
+	for _, k := range d.ScenarioOutlineKeywords() {
+		kw[strings.TrimSpace(k)] = true
+	}
+
+	return kw
 }

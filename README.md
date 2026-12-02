@@ -729,25 +729,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: MeKo-Tech/ewws-workflows/swv-guard@v1
+      - uses: MeKo-Tech/ewws-workflows/swv-guard@<sha> # main, <date>
 ```
 
 A case is looked up by name in its file:
 
 | File | Case name | Counts as not running |
 | --- | --- | --- |
-| `*.feature` | scenario or outline title (any `# language:`) | tag `@skip`, `@wip`, `@manual`, `@ignore`, `@pending`, `@disabled`, `@todo` on the scenario, its rule or the feature; no steps |
-| `*_test.go` | `TestX`, suite methods as `Suite.TestX` | first statement `t.Skip…`; empty body |
+| `*.feature` | scenario or outline title (any `# language:`) | tag `@skip`, `@wip`, `@manual`, `@ignore`, `@pending`, `@disabled`, `@todo` on the scenario, its rule or the feature; no steps; an outline without example rows, or whose rows all sit in such tagged `Examples` blocks |
+| `*_test.go` | `TestX`, suite methods as `Suite.TestX` | `t.Skip…`/`s.T().Skip…` as a top-level statement of the body (a skip inside `if testing.Short()` is fine); empty body |
 | `test_*.py`, `*_test.py` | `test_x`, `TestClass`, `TestClass::test_y` | `@pytest.mark.skip`, `@pytest.mark.xfail`, `@unittest.skip`, also on the class |
 | `*.test.ts(x)`, `*.spec.ts`, JS alike | title passed to `it`/`test`/`describe` | `.skip`, `.todo`, `x…`, inside a skipped `describe`, or another test in the file has `.only`; a `describe` without tests |
 
 Other files can only be locked as a whole (present and non-empty). Adding
 tests is always fine; only the listed ones are locked.
 
+What the guard cannot see stays a review duty: weakened assertions or steps,
+conditional skips, and whatever decides whether a locked test runs at all,
+such as the `Paths`/`Tags` of a godog runner or the function that calls
+`suite.Run`. List such runners in the manifest too, so at least their names
+are locked.
+
+Pin the action and the `go run` version to a commit SHA, not `@main`: a green
+run then says which rules it was checked against, which is what QM asks for.
+
 `swv-guard snapshot <file>…` prints the manifest entries for files as they are
 now, which is the start of a new manifest (delete the cases the SWV does not
 cite, fill in `requirement`). Run it locally with
-`go run github.com/MeKo-Tech/ewws-workflows/swv-guard@main snapshot <file>…`
+`go run github.com/MeKo-Tech/ewws-workflows/swv-guard@<sha> snapshot <file>…`
 or `… check` from the repository root.
 
 When the guard fails on an intended change, that change is a validation
