@@ -217,8 +217,19 @@ jobs:
             `mcp__github_inline_comment__create_inline_comment` (with `confirmed: true`)
             for issues tied to a specific line. Only post GitHub comments — do not
             return the review as a chat message.
+
+            Do the whole review yourself, in this session, and post it before
+            your last message. The session ends with that message: anything
+            still waiting to be posted then is lost.
+          # --allowedTools only pre-approves tools; tools that need no approval
+          # stay available. Among them are those that hand work to a background
+          # agent (Agent/Task, Workflow) or wait on one (Monitor, ScheduleWakeup,
+          # Cron*). A headless session ends at its first final message, so a
+          # review that delegates ends "waiting for the lanes to report back"
+          # and publishes nothing (moin-kontor#4929, run 46980963543).
           claude_args: |
             --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(gh issue view:*),Bash(gh issue list:*),Bash(gh search:*)"
+            --disallowedTools "Agent,Task,Workflow,Monitor,ScheduleWakeup,CronCreate,RemoteTrigger,SendMessage"
             ${{ inputs.model != '' && format('--model {0}', inputs.model) || '' }}
 
       # The session's own output never reaches the log — the action prints
